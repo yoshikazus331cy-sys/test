@@ -9,3 +9,8 @@ export function getMember() {
 export function updateMember(form) {
   return apiPostJson('/api/member/update', form)
 }
+
+// 診断結果の MBTI タイプをプロフィールに反映する
+export function updateMemberMbti(mbtiType) {
+  return apiPostJson('/api/member/mbti', { mbtiType })
+}
