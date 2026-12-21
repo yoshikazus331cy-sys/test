@@ -22,10 +22,15 @@ public class SecurityConfig {
                 //   3. サーバーが Cookie とヘッダーの値を照らし合わせ、違えば 403 で拒否する
                 .csrf(csrf -> csrf.spa())
 
-                // ログイン状態の確認と、エラー時の応答（/error）は誰でも見られる。それ以外はログインが必要。
-                // /error を許可しないと、未ログイン時の CSRF エラー（403）が 401 に置き換わってしまう
+                // トップ画面向け API（ログイン状態確認、新規会員登録、かんたん診断 12問）と /error は未ログインでも利用可能。
+                // 詳しい診断（20問）・診断履歴・会員マイページはログインが必要。
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/status", "/error").permitAll()
+                        .requestMatchers(
+                                "/api/auth/status",
+                                "/api/auth/register",
+                                "/api/diagnosis/simple/**",
+                                "/error")
+                        .permitAll()
                         .anyRequest().authenticated())
 
                 // ログイン：POST /api/login に loginId と password を送る。
