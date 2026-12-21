@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.mypage.dto.MemberForm;
 import com.example.mypage.dto.MemberResponse;
+import com.example.mypage.dto.UpdateMbtiRequest;
 import com.example.mypage.service.MemberService;
 
 import jakarta.validation.Valid;
@@ -43,5 +44,12 @@ public class MemberController {
     public MemberResponse update(@AuthenticationPrincipal UserDetails user,
             @Valid @RequestBody MemberForm form) {
         return memberService.updateMemberInfo(user.getUsername(), form);
+    }
+
+    // POST /api/member/mbti
+    @PostMapping("/mbti")
+    public MemberResponse updateMbti(@AuthenticationPrincipal UserDetails user,
+            @Valid @RequestBody UpdateMbtiRequest request) {
+        return memberService.updateMbtiType(user.getUsername(), request.mbtiType());
     }
 }
