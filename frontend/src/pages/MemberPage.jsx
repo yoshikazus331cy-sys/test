@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
-import { getMember, updateMember } from '../api/member.js'
+import { Link, useNavigate } from 'react-router'
+import { deleteDiagnosisHistory, getDiagnosisHistory } from '../api/diagnosis.js'
+import { getMember, updateMember, updateMemberMbti } from '../api/member.js'
 import Header from '../components/Header.jsx'
 import { findMbtiType, MBTI_TYPES } from '../data/mbtiTypes.js'
 
@@ -20,24 +21,19 @@ export default function MemberPage() {
   const navigate = useNavigate()
   const [loginId, setLoginId] = useState('')
   const [form, setForm] = useState({ nickname: '', email: '', mbtiType: '', bio: '' })
+  const [history, setHistory] = useState([])
   const [message, setMessage] = useState('') // 成功したときのメッセージ（緑で表示）
   const [errorMessage, setErrorMessage] = useState('') // 失敗したときのメッセージ（赤で表示）
 
-  // 画面を開いたときに会員情報を取得する。
+  // 画面を開いたときに会員情報と診断履歴を取得する。
   // 未ログイン（401）ならログイン画面へ移動する
-  //
-  // 最後の [navigate] は「この値が変わったら、もう一度実行する」という指定。
-  // 中で使っている値はここに書くのが React のルール（書かないと ESLint が警告を出す）。
-  // navigate はふつう変わらないので、実際には画面を開いたときに1回だけ実行される。
-  // ※開発中（npm run dev）は、StrictMode（main.jsx）がわざと2回実行して問題がないかを確認するため、
-  //   開発者ツールで同じリクエストが2回見えるが、正常な動きである。
   useEffect(() => {
-    // useEffect に渡す関数は async にできないので、中で async 関数を作って呼ぶ
     async function loadMember() {
       try {
-        const member = await getMember()
+        const [member, historyList] = await Promise.all([getMember(), getDiagnosisHistory()])
         setLoginId(member.loginId)
         setForm(toForm(member))
+        setHistory(historyList)
       } catch (error) {
         if (error.status === 401) {
           navigate('/login')
@@ -49,11 +45,6 @@ export default function MemberPage() {
     loadMember()
   }, [navigate])
 
-  // 入力欄が変わったときに、form のうち、その入力欄に対応する項目だけを書き換える。
-  // event.target.name には、変更された入力欄の name 属性（'nickname' / 'email' / 'mbtiType' / 'bio'）が入る。
-  // そのため、input / select / textarea の name 属性と form の項目名は同じにしておく必要がある。
-  //   ...form              → 今の form の項目をすべてコピーする
-  //   [event.target.name]: → 変数の中身（例：'mbtiType'）を項目名として使い、その項目だけを上書きする
   function handleChange(event) {
     setForm({ ...form, [event.target.name]: event.target.value })
   }
@@ -72,9 +63,38 @@ export default function MemberPage() {
       } else if (error.status === 400) {
         setErrorMessage('入力内容を確認してください。')
       } else {
-        // 通信そのものに失敗したとき（ネットワークが切れているなど）は、error.status がない（undefined）。
-        // そのときは ?? の右側の「通信エラー」を表示する
         setErrorMessage(`保存できませんでした（${error.status ?? '通信エラー'}）。`)
+      }
+    }
+  }
+
+  async function handleApplyHistory(mbtiType) {
+    setMessage('')
+    setErrorMessage('')
+    try {
+      const updated = await updateMemberMbti(mbtiType)
+      setForm(toForm(updated))
+      setMessage(`MBTI タイプを ${mbtiType} に更新しました。`)
+    } catch (error) {
+      if (error.status === 401) {
+        navigate('/login')
+      } else {
+        setErrorMessage('MBTI タイプを更新できませんでした。')
+      }
+    }
+  }
+
+  async function handleDeleteHistory(id) {
+    setMessage('')
+    setErrorMessage('')
+    try {
+      await deleteDiagnosisHistory(id)
+      setHistory((prev) => prev.filter((item) => item.id !== id))
+    } catch (error) {
+      if (error.status === 401) {
+        navigate('/login')
+      } else {
+        setErrorMessage('診断履歴を削除できませんでした。')
       }
     }
   }
@@ -112,7 +132,6 @@ export default function MemberPage() {
             MBTI タイプ
             <select name="mbtiType" value={form.mbtiType} onChange={handleChange} required>
               <option value="">選択してください</option>
-              {/* 16 タイプの配列から <option> を順番に作る。React で配列を表示するときは一意な key を付ける */}
               {MBTI_TYPES.map((type) => (
                 <option key={type.code} value={type.code}>
                   {type.code}（{type.label}）
@@ -135,6 +154,53 @@ export default function MemberPage() {
           {errorMessage && <p className="error">{errorMessage}</p>}
           <button type="submit">保存する</button>
         </form>
+
+        <section className="history-section">
+          <div className="menu-card-header">
+            <h2>詳しい診断の履歴</h2>
+            <Link to="/diagnosis/detail" className="btn-secondary">新しく診断する</Link>
+          </div>
+          {history.length === 0 ? (
+            <p className="menu-card-desc">
+              まだ詳しい診断の履歴がありません。「新しく診断する」から全20問の診断を試せます。
+            </p>
+          ) : (
+            <ul className="history-list">
+              {history.map((item) => {
+                const info = findMbtiType(item.mbtiType)
+                return (
+                  <li key={item.id} className="history-item">
+                    <div>
+                      <strong>
+                        {item.mbtiType}
+                        {info ? `（${info.label}）` : ''}
+                      </strong>
+                      <div className="history-meta">
+                        {new Date(item.createdAt).toLocaleString('ja-JP')} ／ E:{item.eiPercent}% S:{item.snPercent}% T:{item.tfPercent}% J:{item.jpPercent}%
+                      </div>
+                    </div>
+                    <div className="action-row">
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => handleApplyHistory(item.mbtiType)}
+                      >
+                        反映
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => handleDeleteHistory(item.id)}
+                      >
+                        削除
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
       </main>
     </>
   )
